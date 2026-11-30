@@ -25,18 +25,19 @@ body.up .lampwrap{transform:scale(var(--s,1))}
 .lamp>svg{position:absolute;left:-100px;top:0;overflow:visible;pointer-events:none}
 body.up .bead::before{content:"";position:absolute;inset:-34px;border-radius:50%}
 /* store: full-screen horizontal scroller, rod at --rod, hangers hang from it */
-.store{position:fixed;inset:0;z-index:1;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;opacity:0;visibility:hidden;transition:opacity .22s ease-in,visibility 0s .22s}
+.store{--fade:min(14vw,96px);--sw:150px;position:fixed;inset:0;z-index:1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;opacity:0;visibility:hidden;transition:opacity .22s ease-in,visibility 0s .22s}
 .store::-webkit-scrollbar{display:none}
-/* the store only exists while the lamp is up and lit; off = the first screen again */
-body.up.lit .store{opacity:1;visibility:visible;transition:opacity .6s ease-out,visibility 0s}
+/* the store shows only once the lamp has finished rising (body.shown) and is lit; off = the first screen again */
+body.shown.lit .store{opacity:1;visibility:visible;transition:opacity .6s ease-out,visibility 0s}
 .track{position:relative;display:flex;justify-content:center;align-items:flex-start;width:max-content;min-width:100%;height:100%;padding:var(--rod,40vh) max(20px,4vw) 0}
 .rod{position:absolute;left:0;top:calc(var(--rod,40vh) - 14px);height:28px;overflow:visible;pointer-events:none}
-.rod path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.2s cubic-bezier(.5,0,.2,1) .35s}
+.rod path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s cubic-bezier(.5,0,.2,1) .1s}
 body.open .rod path{stroke-dashoffset:0}
-.slot{--sw:clamp(118px,26vw,168px);flex:none;width:var(--sw);scroll-snap-align:center;opacity:0;transform:translateY(-26px);transition:opacity .45s ease-out,transform .8s cubic-bezier(.3,1.45,.5,1);transition-delay:var(--d,0s)}
+.slot{flex:none;width:var(--sw);scroll-snap-align:center;opacity:0;transform:translateY(-26px);transition:opacity .45s ease-out,transform .8s cubic-bezier(.3,1.45,.5,1);transition-delay:var(--d,0s)}
 body.open .slot{opacity:1;transform:none}
 .hanger{display:block;width:100%;margin-top:calc(var(--sw) * -16 / 170);padding:0;border:0;background:none;color:inherit;cursor:pointer;touch-action:pan-x;transform-origin:50% calc(var(--sw) * 16 / 170)}
 .hanger svg{display:block;width:100%;height:auto;overflow:visible}
+.paper{fill:var(--bg);stroke:none}
 .hanger:focus-visible{outline:1.5px dashed currentColor;outline-offset:-6px}
 @keyframes sway{0%{transform:rotate(0)}14%{transform:rotate(calc(var(--a) * 1deg))}36%{transform:rotate(calc(var(--a) * -.62deg))}58%{transform:rotate(calc(var(--a) * .36deg))}79%{transform:rotate(calc(var(--a) * -.14deg))}100%{transform:rotate(0)}}
 .hanger.sway{animation:sway 1.7s cubic-bezier(.4,0,.3,1)}
@@ -153,14 +154,64 @@ body.lit .rays{opacity:1}
   };
 
   /* ---------- store ---------- */
-  // Rack contents. Fill name/drawing/measurements later and the piece hangs on its hanger.
-  // drawing: (kit) => svg markup in hanger coords (rod contact at 0,0; shoulders at y = kit.N .. kit.B),
-  //          drawn with the same helpers: kit = { sample, rough, line, scribble, path, rnd, j, N, B, w }
-  const items = Array.from({ length: 6 }, (_, i) => ({ id: `h${i + 1}`, name: null, drawing: null, price: null, measurements: null }));
+  // Rack contents. Fill name/drawing/measurements and the piece hangs on its hanger.
+  // drawing: (kit) => svg markup in hanger coords (rod contact at 0,0; hanger shoulders run from (0, N) to (±w/2, B)),
+  //          drawn with the same helpers: kit = { sample, rough, line, scribble, path, paper, rnd, j, N, B, w }
+  //          paper(d) is a background-coloured fill that hides the hanger behind the garment.
+  const fieldJacket = ({ sample, rough, line, scribble, path, paper, j, N, B, w }) => {
+    // M-65 style field jacket: hip length, stand collar, four flap pockets, zip front under a storm flap
+    const hw = w / 2, S = Math.min(hw * 0.9, 62), Ys = N + (B - N) * S / hw, c = 14;
+    const Ya = Ys + 40, Yc = Ys + 148, Yh = Math.min(Ys + 176, 226);
+    const R = (d, n, w0, passes = 2) => path(rough(sample(d, n), passes, 0.7, 0.7), w0);
+    const zig = (a0, a1, b0, b1, n, amp) => { const p = []; for (let i = 0; i <= n; i++) { const t = i / n, [x0, y0] = i % 2 ? b0 : a0, [x1, y1] = i % 2 ? b1 : a1; p.push([x0 + (x1 - x0) * t + j(amp), y0 + (y1 - y0) * t + j(amp)]); } return p; };
+    const half = (m) => [[m * c, N - 9], [m * (c + 2), N + 3], [m * S, Ys], [m * (S + 12), Ys + 60], [m * (S + 17), Yc], [m * (S + 16), Yc + 4], [m * (S + 2), Yc + 5], [m * (S + 4), Yh]];
+    const sil = [...half(1), [0, Yh + 3], ...half(-1).reverse()];
+    let s = paper('M' + sil.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L') + ' Z');
+    // collar band: inner back of the collar is in shadow
+    s += R(`M${-c} ${N - 9} Q0 ${N - 11} ${c} ${N - 9}`, 10, 1.3);
+    s += path(rough(scribble(-c + 2, N - 8, c - 2, N - 2.5, 26, 0.4), 1, 0.2, 0.2), 0.85);
+    s += R(`M${-c - 2} ${N + 3} Q0 ${N + 7} ${c + 2} ${N + 3}`, 10, 1.2);
+    s += R(`M${-c * 0.55} ${N - 2} Q0 ${N} ${c * 0.55} ${N - 2}`, 8, 0.9, 1);
+    // zip + storm flap with snaps
+    const zp = []; for (let y = N - 9; y <= Yh + 2; y += 2.6) zp.push([(zp.length % 2 ? -1.4 : 1.4) + j(0.3), y]);
+    s += path(rough(zp, 1, 0.25, 0.2), 0.7);
+    s += R(`M6 ${N + 4} L6.5 ${Yh + 2}`, 20, 1.1);
+    s += path(rough(zig([6.8, N + 6], [7.2, Yh - 2], [9.5, N + 9], [9.8, Yh + 1], 120, 0.35), 1, 0.15, 0.1), 0.6);
+    for (let y = Ys + 6; y < Yh - 10; y += 40) s += R(`M3.6 ${y - 1.6} A1.6 1.6 0 1 0 3.7 ${y - 1.6}`, 6, 0.9, 1);
+    // hem
+    s += R(`M${-S - 4} ${Yh} Q0 ${Yh + 6} ${S + 4} ${Yh}`, 26, 1.3);
+    for (const m of [-1, 1]) {
+      const X = (x) => (x * m).toFixed(1);
+      s += R(`M${X(c)} ${N - 9} L${X(c + 2)} ${N + 3}`, 4, 1.2);                       // collar side
+      s += R(`M${X(c + 2)} ${N + 3} L${X(S)} ${Ys}`, 12, 1.3);                          // shoulder seam
+      s += R(`M${X(c + 5)} ${N + 7} L${X(S - 7)} ${Ys + 2.5}`, 10, 0.9, 1);             // epaulette
+      s += R(`M${X(c + 9)} ${N + 5.5} A1.5 1.5 0 1 0 ${X(c + 9.1)} ${N + 5.5}`, 6, 0.8, 1);
+      // sleeve
+      s += R(`M${X(S)} ${Ys} Q${X(S + 14)} ${Ys + 50} ${X(S + 17)} ${Yc} L${X(S + 16)} ${Yc + 4} L${X(S - 8)} ${Yc + 5}`, 40, 1.3);
+      s += R(`M${X(S)} ${Ys} Q${X(S - 6)} ${Ys + 20} ${X(S - 4)} ${Ya} L${X(S - 8)} ${Yc + 5}`, 30, 1.2);
+      s += R(`M${X(S - 7)} ${Yc - 6} L${X(S + 16)} ${Yc - 7}`, 8, 1, 1);                // cuff strap
+      s += path(rough(zig([m * (S - 4), Ya + 2], [m * (S - 7.5), Yc - 4], [m * (S + 7), Ya + 10], [m * (S + 8), Yc + 2], 80, 0.5), 1, 0.2, 0.15), 0.75);
+      s += path(rough(zig([m * (S - 6), Yc + 6], [m * (S + 15), Yc + 5.5], [m * (S - 5), Yc + 11], [m * (S + 13), Yc + 10], 22, 0.4), 1, 0.15, 0.15), 0.75);
+      // body side below the cuff
+      s += R(`M${X(S + 2)} ${Yc + 5} L${X(S + 4)} ${Yh}`, 6, 1.2);
+      // pockets: [x0, x1, flap top, pocket bottom]
+      for (const [x0, x1, yt, yb] of [[9, 44, Ys + 18, Ys + 64], [8, 47, Ys + 94, Ys + 158]]) {
+        const mid = (x0 + x1) / 2;
+        s += R(`M${X(x0)} ${yt + 10} L${X(x0)} ${yb} Q${X(mid)} ${yb + 2} ${X(x1)} ${yb} L${X(x1)} ${yt + 10}`, 30, 1.15);
+        s += R(`M${X(x0 - 1.5)} ${yt} L${X(x1 + 1.5)} ${yt} L${X(x1 + 1.5)} ${yt + 11} Q${X(mid)} ${yt + 15} ${X(x0 - 1.5)} ${yt + 11} Z`, 30, 1.2);
+        s += path(rough(scribble(m * (x0 + 1), yt + 15, m * (x1 - 1), yt + 19.5, 32, 0.35), 1, 0.15, 0.15), 0.7);
+        s += R(`M${X(mid)} ${yt + 8.5} A1.8 1.8 0 1 0 ${X(mid + 0.1)} ${yt + 8.5}`, 6, 0.9, 1);
+      }
+    }
+    return s;
+  };
+  const items = Array.from({ length: 7 }, (_, i) => ({ id: `h${i + 1}`, name: null, drawing: null, price: null, measurements: null }));
+  Object.assign(items[3], { name: '야상', drawing: fieldJacket });
+  const FEATURED = 3; // centred on first open
 
   const lampWrap = document.getElementById('lampWrap'), store = document.getElementById('store');
   const track = document.getElementById('track'), rod = document.getElementById('rod'), rodPath = document.getElementById('rodPath');
-  const HV = '-85 -16 170 110'; // hanger viewBox; y=0 is the rod, -16 is the top of the box (matches .hanger CSS)
+  const HV = '-85 -16 170 250', HB = 234 / 170; // hanger viewBox (y=0 is the rod, -16 the top, matches .hanger CSS); HB = height below the rod per unit slot width
 
   const hangerArt = (item, i) => {
     seed = 211 + i * 97;
@@ -181,14 +232,14 @@ body.lit .rays{opacity:1}
       s += path(rough(tw, 1, 0.3, 0.2), 1.1);
       if (kind === 'bar') s += path(rough(sample(`M${-hw + 8} ${B + 1} H${hw - 8} V${B + 7} H${-hw + 8} Z`, 30), 2, 0.6, 0.6), 1.1);
     }
-    if (item.drawing) s += item.drawing({ sample, rough, line, scribble, path, rnd, j, N, B, w });
+    if (item.drawing) s += item.drawing({ sample, rough, line, scribble, path, paper: (d) => `<path class="paper" d="${d}"/>`, rnd, j, N, B, w });
     return { svg: `<g transform="rotate(${tilt.toFixed(2)})">${s}</g>`, amp: (4.5 + rnd() * 3) * (rnd() < 0.5 ? -1 : 1) };
   };
 
   const sway = (el) => { if (reduce) return; el.classList.remove('sway'); void el.offsetWidth; el.classList.add('sway'); };
-  const hangers = items.map((item, i) => {
+  const slots = items.map((item, i) => {
     const slot = document.createElement('div'), btn = document.createElement('button'), art = hangerArt(item, i);
-    slot.className = 'slot'; slot.style.setProperty('--d', (0.85 + i * 0.17).toFixed(2) + 's');
+    slot.className = 'slot'; slot.style.setProperty('--d', (0.7 + i * 0.15).toFixed(2) + 's');
     btn.className = 'hanger'; btn.dataset.id = item.id; btn.setAttribute('aria-label', item.name || '빈 옷걸이');
     btn.style.setProperty('--a', art.amp.toFixed(2));
     btn.innerHTML = `<svg viewBox="${HV}" aria-hidden="true">${art.svg}</svg>`;
@@ -197,20 +248,22 @@ body.lit .rays{opacity:1}
     btn.addEventListener('click', (e) => { if (e.detail === 0) sway(btn); }); // keyboard
     btn.addEventListener('animationend', (e) => { if (e.animationName === 'sway') btn.classList.remove('sway'); });
     slot.appendChild(btn); track.appendChild(slot);
-    return btn;
+    return slot;
   });
 
-  // shelf the lamp near the ceiling, put the rod below it, redraw the rod across the track
+  // shelf the lamp near the ceiling, then size the rack so lamp / rod / hanger+garment sit balanced on screen
   const layout = (lampH) => {
     const H = innerHeight, small = Math.min(Math.max(H * 0.2, 104), 168);
     lampWrap.style.setProperty('--s', (small / lampH).toFixed(4));
-    store.style.setProperty('--rod', Math.round(Math.max(small + 44, H * 0.36)) + 'px');
-    const W = track.offsetWidth;
+    const sw = Math.max(90, Math.min(Math.max(124, innerWidth * 0.4), 176, (H - small - 56) / HB));
+    const G = sw * HB, rodY = small + Math.max(22, (H - small - G) * 0.4);
+    store.style.setProperty('--sw', sw.toFixed(1) + 'px');
+    store.style.setProperty('--rod', Math.round(rodY) + 'px');
+    // the rod runs past both ends of the track, so its ends never show
+    const W = track.getBoundingClientRect().width;
     rod.setAttribute('width', W); rod.setAttribute('viewBox', `0 -14 ${W} 28`);
     seed = 59;
-    let d = rough(line(10, 0, W - 10, 0, Math.max(8, Math.round(W / 36))), 2, 0.9, 1.1);
-    d += rough(sample('M10 -4 A4 4 0 1 0 10.1 -4', 12), 1, 0.4, 0.4) + rough(sample(`M${W - 10} -4 A4 4 0 1 0 ${W - 9.9} -4`, 12), 1, 0.4, 0.4);
-    rodPath.setAttribute('d', d);
+    rodPath.setAttribute('d', rough(line(-30, 0, W + 30, 0, Math.max(8, Math.round(W / 36))), 2, 0.9, 1.1));
   };
 
   // vertical wheel scrolls the rack sideways when it overflows
@@ -220,14 +273,17 @@ body.lit .rays{opacity:1}
   }, { passive: false });
 
   let opened = false;
-  // after the flicker: shelve the lamp; the very first time, also hang the hangers one by one
-  const shelve = () => {
-    body.classList.add('up');
+  // once the lamp has finished rising: show the store; the very first time, draw the rod and hang the hangers one by one
+  const reveal = () => {
+    body.classList.add('shown');
     if (opened) return;
     opened = true;
     body.classList.add('open');
-    if (!reduce) hangers.forEach((btn, i) => setTimeout(() => sway(btn), (1.15 + i * 0.17) * 1000));
+    const f = slots[FEATURED];
+    store.scrollLeft = f.offsetLeft + f.offsetWidth / 2 - store.clientWidth / 2;
+    if (!reduce) slots.forEach((slot, i) => setTimeout(() => sway(slot.firstChild), (1 + i * 0.15) * 1000));
   };
+  const rise = () => { body.classList.add('up'); timers.push(setTimeout(reveal, reduce ? 0 : 1300)); };
 
   const specks = () => {
     seed = 31;
@@ -264,8 +320,8 @@ body.lit .rays{opacity:1}
       timers.push(setTimeout(() => body.classList.remove('flicking'), 300));
     } else setLit(on);
     const wasUp = body.classList.contains('up');
-    if (on) timers.push(setTimeout(shelve, reduce ? 0 : 420));
-    else body.classList.remove('up');
+    if (on) timers.push(setTimeout(rise, reduce ? 0 : 420));
+    else body.classList.remove('up', 'shown');
     // the lamp swings when pulled, or, when it drops back down, once it lands
     if (on || !wasUp) swing();
   };
