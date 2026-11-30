@@ -18,20 +18,17 @@ body{background:var(--bg);color:var(--ink);overflow:hidden;font:13px/1.4 system-
 body.lit{--bg:#fdfdfb;--ink:#121212;color-scheme:light}
 body.flicking{transition:none}
 .specks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.45}
-/* lamp: lampwrap scales it up to the ceiling once the store opens; .lamp itself swings */
+/* lamp: lampwrap shelves it at the ceiling while the light is on (body.up); .lamp itself swings */
 .lampwrap{position:fixed;top:0;left:50%;width:0;z-index:2;transform-origin:0 0;transition:transform 1.25s cubic-bezier(.65,0,.25,1)}
-body.open .lampwrap{transform:scale(var(--s,1))}
+body.up .lampwrap{transform:scale(var(--s,1))}
 .lamp{position:absolute;top:0;left:0;width:0;transform-origin:0 0}
 .lamp>svg{position:absolute;left:-100px;top:0;overflow:visible;pointer-events:none}
-body.open .bead::before{content:"";position:absolute;inset:-34px;border-radius:50%}
+body.up .bead::before{content:"";position:absolute;inset:-34px;border-radius:50%}
 /* store: full-screen horizontal scroller, rod at --rod, hangers hang from it */
 .store{position:fixed;inset:0;z-index:1;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain;opacity:0;visibility:hidden;transition:opacity .22s ease-in,visibility 0s .22s}
 .store::-webkit-scrollbar{display:none}
-/* the store only exists in the light: off = just the small lamp in the dark */
-body.open.lit .store{opacity:1;visibility:visible;transition:opacity .18s,visibility 0s}
-.specks{transition:opacity .22s ease-in}
-body.open:not(.lit) .specks{opacity:0}
-body.open.flicking .store,body.flicking .specks{transition:none}
+/* the store only exists while the lamp is up and lit; off = the first screen again */
+body.up.lit .store{opacity:1;visibility:visible;transition:opacity .6s ease-out,visibility 0s}
 .track{position:relative;display:flex;justify-content:center;align-items:flex-start;width:max-content;min-width:100%;height:100%;padding:var(--rod,40vh) max(20px,4vw) 0}
 .rod{position:absolute;left:0;top:calc(var(--rod,40vh) - 14px);height:28px;overflow:visible;pointer-events:none}
 .rod path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.2s cubic-bezier(.5,0,.2,1) .35s}
@@ -57,7 +54,7 @@ body.lit .rays{opacity:1}
 .sign{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));opacity:.45}
 @keyframes swing{0%{transform:rotate(0)}12%{transform:rotate(3.2deg)}34%{transform:rotate(-2.2deg)}56%{transform:rotate(1.3deg)}76%{transform:rotate(-.6deg)}100%{transform:rotate(0)}}
 .swing{animation:swing 2.2s cubic-bezier(.4,0,.3,1)}
-@media (prefers-reduced-motion:reduce){.swing,.hanger.sway{animation:none}.chain,body,.lampwrap,.slot,.rod path,.store,.specks{transition:none}}
+@media (prefers-reduced-motion:reduce){.swing,.hanger.sway{animation:none}.chain,body,.lampwrap,.slot,.rod path,.store{transition:none}}
 </style>
 </head>
 <body>
@@ -223,12 +220,13 @@ body.lit .rays{opacity:1}
   }, { passive: false });
 
   let opened = false;
-  const openStore = () => {
+  // after the flicker: shelve the lamp; the very first time, also hang the hangers one by one
+  const shelve = () => {
+    body.classList.add('up');
+    if (opened) return;
     opened = true;
-    setTimeout(() => {
-      body.classList.add('open');
-      if (!reduce) hangers.forEach((btn, i) => setTimeout(() => sway(btn), (1.15 + i * 0.17) * 1000));
-    }, reduce ? 0 : 420);
+    body.classList.add('open');
+    if (!reduce) hangers.forEach((btn, i) => setTimeout(() => sway(btn), (1.15 + i * 0.17) * 1000));
   };
 
   const specks = () => {
@@ -265,10 +263,16 @@ body.lit .rays{opacity:1}
       [[0, 1], [60, 0], [120, 1], [210, 0], [270, 1]].forEach(([ms, v]) => timers.push(setTimeout(() => setLit(!!v), ms)));
       timers.push(setTimeout(() => body.classList.remove('flicking'), 300));
     } else setLit(on);
-    if (on && !opened) openStore();
-    lamp.classList.remove('swing'); void lamp.offsetWidth;
-    if (!reduce) lamp.classList.add('swing');
+    const wasUp = body.classList.contains('up');
+    if (on) timers.push(setTimeout(shelve, reduce ? 0 : 420));
+    else body.classList.remove('up');
+    // the lamp swings when pulled, or, when it drops back down, once it lands
+    if (on || !wasUp) swing();
   };
+  const swing = () => { lamp.classList.remove('swing'); void lamp.offsetWidth; if (!reduce) lamp.classList.add('swing'); };
+  lampWrap.addEventListener('transitionend', (e) => {
+    if (e.target === lampWrap && e.propertyName === 'transform' && !on) swing();
+  });
 
   let startY = 0, pull = 0, dragging = false, moved = false;
   const setPull = (v) => chain.style.setProperty('--pull', v + 'px');
