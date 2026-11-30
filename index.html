@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zen</title>
+<style>
+/* VOICE hushed, a pen sketch on a scanned sheet
+   IDEA the owner's profile drawing: loose felt-pen scribbles, lots of empty paper
+   PICTURE one hand-drawn bulb hanging from the top; pulling the chain inverts the sheet
+   COLOUR off: black sheet, white ink (sub account); on: white paper, black ink (main account)
+   TYPE one tiny system label
+   LAYOUT one screen, bulb hangs from the top centre on every width */
+:root{color-scheme:dark;--bg:#0b0b0b;--ink:#ececec}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);overflow:hidden;font:13px/1.4 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent;transition:background-color .25s,color .25s}
+body.lit{--bg:#fdfdfb;--ink:#121212;color-scheme:light}
+body.flicking{transition:none}
+.specks{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.45}
+.lamp{position:fixed;top:0;left:50%;width:0;transform-origin:0 0}
+.lamp>svg{position:absolute;left:-100px;top:0;overflow:visible}
+.ink{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.rays{opacity:0;transition:opacity .2s}
+body.lit .rays{opacity:1}
+.chain{position:absolute;left:41px;width:6px;height:calc(var(--len) + var(--pull,0px));transition:height .45s cubic-bezier(.3,1.6,.5,1)}
+.chain.drag{transition:none}
+.chain>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bead{position:absolute;left:-19px;bottom:-24px;width:44px;height:44px;border:0;padding:0;background:none;color:inherit;cursor:grab;touch-action:none}
+.bead svg{width:100%;height:100%;overflow:visible}
+.bead:focus-visible{outline:1.5px dashed currentColor;outline-offset:2px;border-radius:50%}
+.hint{position:absolute;left:66px;white-space:nowrap;opacity:.5;transition:opacity .8s}
+.used .hint{opacity:0}
+.sign{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:max(14px,env(safe-area-inset-bottom,0px));opacity:.45}
+@keyframes swing{0%{transform:rotate(0)}12%{transform:rotate(3.2deg)}34%{transform:rotate(-2.2deg)}56%{transform:rotate(1.3deg)}76%{transform:rotate(-.6deg)}100%{transform:rotate(0)}}
+.swing{animation:swing 2.2s cubic-bezier(.4,0,.3,1)}
+@media (prefers-reduced-motion:reduce){.swing{animation:none}.chain{transition:none}body{transition:none}}
+</style>
+</head>
+<body>
+<svg class="specks" id="specks" aria-hidden="true"></svg>
+<div class="lamp" id="lamp">
+  <svg id="art" aria-hidden="true"></svg>
+  <div class="chain" id="chain">
+    <svg viewBox="0 0 6 100" preserveAspectRatio="none" aria-hidden="true"><path class="ink" id="chainPath" stroke-width="1.3" vector-effect="non-scaling-stroke"/></svg>
+    <button class="bead" id="bead" aria-label="전구 켜기" aria-pressed="false"><svg viewBox="-22 -22 44 44" aria-hidden="true"><path class="ink" id="beadPath" stroke-width="1.4"/></svg></button>
+  </div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><path id="probe"/></svg>
+<script>
+{
+  const NS = 'http://www.w3.org/2000/svg';
+  const body = document.body, lamp = document.getElementById('lamp'), art = document.getElementById('art');
+  const chain = document.getElementById('chain'), bead = document.getElementById('bead');
+  const probe = document.getElementById('probe');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  let seed = 1;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const j = (a) => (rnd() - 0.5) * 2 * a;
+
+  const sample = (d, n) => {
+    probe.setAttribute('d', d);
+    const L = probe.getTotalLength(), out = [];
+    for (let i = 0; i <= n; i++) { const p = probe.getPointAtLength(L * i / n); out.push([p.x, p.y]); }
+    return out;
+  };
+  const smooth = (p) => {
+    let s = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
+    for (let i = 1; i < p.length - 1; i++) {
+      const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
+      s += ` Q${p[i][0].toFixed(1)} ${p[i][1].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+    }
+    const l = p[p.length - 1];
+    return s + ` L${l[0].toFixed(1)} ${l[1].toFixed(1)}`;
+  };
+  const rough = (pts, passes, amp, shift) => {
+    let d = '';
+    for (let k = 0; k < passes; k++) {
+      const ox = j(shift), oy = j(shift);
+      d += smooth(pts.map(([x, y]) => [x + ox + j(amp), y + oy + j(amp)])) + ' ';
+    }
+    return d;
+  };
+  const line = (x1, y1, x2, y2, n) => { const p = []; for (let i = 0; i <= n; i++) p.push([x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n]); return p; };
+  const scribble = (x0, y0, x1, y1, n, amp) => {
+    const p = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = x0 + (x1 - x0) * t + j(2);
+      p.push(i % 2 ? [x + j(amp), y1 + j(amp)] : [x + j(amp), y0 + j(amp)]);
+    }
+    return p;
+  };
+  const path = (d, w, cls) => `<path class="ink${cls ? ' ' + cls : ''}" stroke-width="${w}" d="${d}"/>`;
+
+  const draw = () => {
+    seed = 7;
+    const cord = Math.round(innerHeight * 0.36), H = cord + 190;
+    art.setAttribute('width', 200); art.setAttribute('height', H);
+    art.setAttribute('viewBox', `-100 0 200 ${H}`);
+    const g = (s) => `<g transform="translate(0 ${cord})">${s}</g>`;
+    const glassD = 'M-11 34 C-11 47 -37 58 -37 88 A37 37 0 1 0 37 88 C37 58 11 47 11 34';
+    let s = path(rough(line(0, -2, 0, cord - 6, 24), 1, 0.7, 0.3), 1.3);
+    let b = '';
+    b += path(rough(sample(glassD, 70), 3, 1.3, 1.8), 1.25);
+    b += path(rough(sample('M-12 -6 H12 V4 H-12 Z', 16), 2, 0.6, 0.8), 1.3);
+    b += path(rough(scribble(-14, 4, 14, 33, 22, 1.6), 1, 0.4, 0.4), 1.2);
+    b += path(rough(scribble(14, 6, -13, 31, 14, 2), 1, 0.4, 0.4), 1.1);
+    b += path(rough(sample('M-15 4 H15 V33 H-15 Z', 20), 1, 0.8, 0.6), 1.3);
+    b += path(rough(line(-5, 35, -7, 77, 8), 1, 0.5, 0.3), 1.1);
+    b += path(rough(line(5, 35, 7, 77, 8), 1, 0.5, 0.3), 1.1);
+    b += path(rough([[-7,78],[-4,71],[-1,78],[2,71],[5,78],[7,72]], 2, 0.5, 0.4), 1.2);
+    b += path(rough(line(15, 22, 44, 22, 8), 1, 0.5, 0.4), 1.3);
+    let r = '';
+    for (let i = 0; i < 12; i++) {
+      const u = -0.28 + i * 1.56 / 11;
+      if (u > 0.1 && u < 0.36) continue;
+      const a = Math.PI * u + j(0.05), r0 = 50 + j(4), r1 = r0 + 13 + j(6);
+      r += path(rough(line(Math.cos(a) * r0, 88 + Math.sin(a) * r0, Math.cos(a) * r1, 88 + Math.sin(a) * r1, 3), 1, 0.6, 0.4), 1.3);
+    }
+    b += `<g class="rays">${r}</g>`;
+    art.innerHTML = s + g(b);
+    chain.style.top = (cord + 22) + 'px';
+    chain.style.setProperty('--len', '106px');
+    document.getElementById('chainPath').setAttribute('d', rough(line(3, 0, 3, 100, 18), 1, 0.9, 0.2));
+    document.getElementById('beadPath').setAttribute('d', rough(sample('M0 -6 A6 6 0 1 1 -0.1 -6', 18), 2, 0.7, 0.8) + rough(scribble(-4, -3, 4, 3, 6, 0.8), 1, 0.2, 0.2));
+  };
+
+  const specks = () => {
+    seed = 31;
+    let s = '';
+    for (let i = 0; i < 18; i++) s += `<circle cx="${(rnd() * 100).toFixed(1)}%" cy="${(rnd() * 100).toFixed(1)}%" r="${(0.6 + rnd()).toFixed(1)}" fill="currentColor"/>`;
+    for (let i = 0; i < 3; i++) { const x = (rnd() * 100).toFixed(1), y = (rnd() * 100).toFixed(1); s += `<line x1="${x}%" y1="${y}%" x2="${(+x + 0.5).toFixed(1)}%" y2="${y}%" stroke="currentColor" stroke-width=".8"/>`; }
+    document.getElementById('specks').innerHTML = s;
+  };
+
+  let ctx = null, on = false, timers = [];
+  const click = (lit) => {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = ctx.currentTime, len = Math.floor(ctx.sampleRate * 0.03);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 4;
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), gn = ctx.createGain();
+      src.buffer = buf; f.type = 'bandpass'; f.frequency.value = lit ? 2400 : 1700; f.Q.value = 1.2;
+      gn.gain.setValueAtTime(0.5, t);
+      src.connect(f).connect(gn).connect(ctx.destination); src.start(t);
+    } catch (e) {}
+  };
+  const setLit = (v) => body.classList.toggle('lit', v);
+  const toggle = () => {
+    on = !on;
+    timers.forEach(clearTimeout); timers = [];
+    body.classList.add('used');
+    bead.setAttribute('aria-pressed', String(on));
+    bead.setAttribute('aria-label', on ? '전구 끄기' : '전구 켜기');
+    click(on);
+    if (on && !reduce) {
+      body.classList.add('flicking');
+      [[0, 1], [60, 0], [120, 1], [210, 0], [270, 1]].forEach(([ms, v]) => timers.push(setTimeout(() => setLit(!!v), ms)));
+      timers.push(setTimeout(() => body.classList.remove('flicking'), 300));
+    } else setLit(on);
+    lamp.classList.remove('swing'); void lamp.offsetWidth;
+    if (!reduce) lamp.classList.add('swing');
+  };
+
+  let startY = 0, pull = 0, dragging = false, moved = false;
+  const setPull = (v) => chain.style.setProperty('--pull', v + 'px');
+  bead.addEventListener('pointerdown', (e) => {
+    dragging = true; moved = false; startY = e.clientY; pull = 0;
+    chain.classList.add('drag');
+    try { bead.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  bead.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dy = Math.max(0, e.clientY - startY);
+    pull = 90 * (1 - Math.exp(-dy / 90));
+    if (dy > 4) moved = true;
+    setPull(pull);
+  });
+  bead.addEventListener('pointerup', () => {
+    if (!dragging) return;
+    dragging = false; chain.classList.remove('drag');
+    if (!moved || pull > 24) toggle();
+    setPull(0);
+  });
+  bead.addEventListener('pointercancel', () => { dragging = false; chain.classList.remove('drag'); setPull(0); });
+  bead.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPull(40); setTimeout(() => setPull(0), 120); toggle(); }
+  });
+  lamp.addEventListener('animationend', (e) => { if (e.animationName === 'swing') lamp.classList.remove('swing'); });
+
+  let rt = 0;
+  const ro = new ResizeObserver(() => { cancelAnimationFrame(rt); rt = requestAnimationFrame(draw); });
+  ro.observe(document.documentElement);
+  draw(); specks();
+}
+</script>
+</body>
+</html>
